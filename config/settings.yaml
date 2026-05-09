@@ -1,0 +1,66 @@
+mode: "paper"
+fyers:
+  client_id_file: "fyers_client_id.txt"
+  access_token_file: "fyers_access_token.txt"
+  log_path: ""
+instrument:
+  index_symbol: "NSE:NIFTY50-INDEX"
+  underlying: "NIFTY"
+  exchange: "NSE"
+  option_exchange: "NSE"
+  lot_size: 75
+  quantity: 75
+  strike_interval: 50
+  option_strikes_range: 15
+candle:
+  timeframe_seconds: 5
+  buffer_size: 250
+strategy:
+  pattern_length: 3
+  max_pattern_height: 50.0
+  gap_limit: 2.0
+  entry_offset: 1.0
+  # SL Settings
+  sl_type: "Technical"            # "Fixed Points" or "Technical"
+  fixed_sl_points: 20.0
+  sl_buffer: 0.0
+  sl_source: "Candle 3"          # "Candle 1", "Candle 2", "Candle 3"
+  # Min Risk Filter
+  min_risk_mode: "No Filter"     # "No Filter" or "Min Points Filter"
+  min_risk_value: 5.0
+  # Invalidation
+  invalidation_source: "Candle 1" # "Candle 1" or "Candle 2"
+  # EMA Settings
+  ema_period: 200
+  ema_filter_mode: "EMA Filter"    # "No Filter" or "EMA Filter"
+exit_logic:
+  mode: "Fixed Point + ATR"       # "Fixed Point + ATR" or "Pure ATR from Start"
+  x_trigger_rr: 1.0
+  y_target_rr: 0.0               # 0 = breakeven
+  atr_period: 14
+  atr_multiplier: 2.0
+risk:
+  daily_max_loss: -700
+  no_trade_zone:
+    enabled: true
+    start: "12:00"
+    end: "15:00"
+schedule:
+  start_time: "09:30"
+  last_entry_time: "15:15"
+  hard_exit_time: "15:25"
+  market_open: "09:15"
+  market_close: "15:30"
+live_pnl:
+  check_interval_seconds: 1
+  daily_stop_loss: -700
+paper_trading:
+  slippage_points: 0.5
+websocket:
+  reconnect: true
+  reconnect_delay_ms: 1000
+  litemode: false
+logging:
+  log_dir: "logs"
+  trade_log_dir: "trade_logs"
+  log_level: "INFO"

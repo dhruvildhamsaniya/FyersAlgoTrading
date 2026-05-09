@@ -1,0 +1,54 @@
+# Virtual Environment
+.venv/
+env/
+venv/
+ENV/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Credentials and Keys
+*.pem
+gemini_api_key.txt
+bedrock-long-term-api-key.csv
+fyers_access_token.txt
+fyers_refresh_token.txt
+fyers_client_id.txt
+
+# Config related (Optional based on your preference, but good practice for sensitive stuff)
+config/.env
+# If you want to keep settings but ignore environment-specific variables
+# config/settings.yaml 
+
+# Logs
+logs/
+*.log
+fyersApi.log
+fyersDataSocket.log
+fyersRequests.log
+strategy_output.log
+
+# Trade logs/records
+trade_logs/
+
+# Raw/Debug output
+raw_tick.txt
+ws_debug.txt
+
+# Zips/Archives
+*.zip
+FyersAlgoTrading.zip
+
+# OS Generated
+.DS_Store
+Thumbs.db
+
+prompt.txt

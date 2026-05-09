@@ -1,0 +1,118 @@
+===============================================================
+ DAILY STEPS TO FOLLOW — NIFTY 8-CANDLE BREAKOUT TRADING SYSTEM
+===============================================================
+
+PREREQUISITES:
+  - Python 3.10+ installed
+  - Virtual environment set up (.venv)
+  - Fyers account with API app created
+
+===============================================================
+STEP 1: ACTIVATE VIRTUAL ENVIRONMENT (Before 9:15 AM)
+===============================================================
+
+  cd /home/dhruvil/Downloads/FyersAlgoTrading
+  source .venv/bin/activate
+
+  (On Windows: .venv\Scripts\activate)
+
+===============================================================
+STEP 2: GENERATE FRESH ACCESS TOKEN (9:00 AM - 9:14 AM)
+===============================================================
+
+  python FyersAPi_Auth.py
+
+  This will:
+  1. Print a login URL — open it in your browser
+  2. Log in to Fyers with your credentials + PIN/OTP
+  3. You'll be redirected to google.com with ?auth_code=... in the URL
+  4. Copy the auth_code value and paste it back in the terminal
+  5. Access token will be saved to fyers_access_token.txt
+
+  NOTE: This MUST be done every day. The token is valid for ~12 hours.
+        The refresh token API is disabled by SEBI.
+
+===============================================================
+STEP 3: START THE TRADING SYSTEM (9:15 AM)
+===============================================================
+
+  python main.py
+
+  The system will:
+  - Connect to Fyers WebSocket (live data)
+  - Start building 5-second candles from ticks
+  - Monitor for 8-candle breakout patterns
+  - Execute paper/live trades based on config/settings.yaml
+
+  Default mode: PAPER TRADING (no real orders)
+  To switch to LIVE: Edit config/settings.yaml → mode: "live"
+
+===============================================================
+STEP 4: MONITOR THE SYSTEM
+===============================================================
+
+  The system prints status updates every 30 seconds:
+  - Current Nifty spot price
+  - Number of candles built
+  - Active setups / trades
+  - Running P&L
+  - WebSocket connection status
+
+  Trade logs are saved to: trade_logs/trades_YYYY-MM-DD.xlsx
+  System logs are saved to: logs/
+
+===============================================================
+STEP 5: STOPPING THE SYSTEM
+===============================================================
+
+  Option A (Normal):
+    Press Ctrl+C — the system will gracefully shut down.
+
+  Option B (Force):
+    In a separate terminal: pkill -f "python main.py"
+
+  Option C (Automatic):
+    The system auto-exits at 15:30 (market close).
+    Hard exit at 15:25 — all positions force squared off.
+
+===============================================================
+IMPORTANT NOTES
+===============================================================
+
+  1. NEVER run the system without a valid access token.
+     If the token expires mid-day, the system will log errors
+     but won't crash. However, no new orders can be placed.
+
+  2. Daily max loss is configured at -1000 INR (default).
+     When hit, the system exits all positions and halts.
+     Edit config/settings.yaml → risk → daily_max_loss to change.
+
+  3. Check trade_logs/ after market close for the daily trade book.
+
+  4. If running on EC2:
+     - SSH into the instance
+     - Run Steps 1-3 above
+     - Use tmux or screen to keep the session alive:
+         tmux new -s trading
+         python main.py
+         (Ctrl+B, then D to detach)
+         tmux attach -t trading  (to re-attach)
+
+===============================================================
+TROUBLESHOOTING
+===============================================================
+
+  Error: "Credential file not found"
+    → Run FyersAPi_Auth.py first to generate token files.
+
+  Error: "WebSocket not connected"
+    → Check internet connection. System auto-reconnects in 1-2s.
+
+  Error: "Option chain fetch failed"
+    → Token may have expired. Re-run FyersAPi_Auth.py.
+
+  Error: "Daily max loss hit"
+    → System halted intentionally. Check trade_logs for details.
+    → To restart: Stop and re-start main.py (resets daily counters).
+
+===============================================================

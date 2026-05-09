@@ -1,0 +1,141 @@
+strategy("Automated 3-Candle Breakout v8.1", overlay=true, initial_capital=5000000, default_qty_type=strategy.percent_of_equity, default_qty_value=100, process_orders_on_close=true)
+
+// --- INPUTS ---
+string slType       = input.string("Technical", "Initial SL Type", options=["Fixed Points", "Technical"], group="SL Settings")
+float fixedSLPts    = input.float(20.0, "Fixed SL (Points)", group="SL Settings")
+float slBuffer      = input.float(0.0, "Technical SL Buffer (Points)", group="SL Settings")
+string slSource     = input.string("Candle 3", "Technical SL Source", options=["Candle 1", "Candle 2", "Candle 3"], group="SL Settings")
+
+// Min Risk Filter Settings
+string minRiskMode  = input.string("No Filter", "Min Risk Filter", options=["No Filter", "Min Points Filter"], group="SL Settings")
+float minRiskValue  = input.float(5.0, "Min Risk Distance (Points)", tooltip="Trade is blocked if Risk is less than this many points", group="SL Settings")
+
+string exitLogic    = input.string("Fixed Point + ATR", "Exit Management Mode", options=["Fixed Point + ATR", "Pure ATR from Start"], group="Exit Logic")
+
+// EMA Filter Inputs
+string emaFilter    = input.string("No Filter", "EMA Filter Mode", options=["No Filter", "EMA Filter"], group="EMA Settings")
+int emaLen          = input.int(200, "EMA Length", group="EMA Settings")
+
+// RR-Based Trail Settings
+float X_TriggerRR   = input.float(1.0, "Trigger: When Price hits X RR", group="RR Trail Settings")
+float Y_TargetRR    = input.float(0.0, "Action: Trail SL to Y RR (0=Breakeven)", group="RR Trail Settings")
+
+// ATR Trailing Settings
+int atrLen          = input.int(14, "ATR Period", group="ATR Trailing")
+float atrMult       = input.float(2.0, "ATR Multiplier", group="ATR Trailing")
+
+// --- NO TRADE ZONE SETTINGS ---
+bool useNoTradeZone = input.bool(true, "Enable No Trade Zone", group="No Trade Zone Settings")
+int noTradeStartHr  = input.int(12, "No Trade Start Hour", group="No Trade Zone Settings")
+int noTradeStartMin = input.int(0, "No Trade Start Minute", group="No Trade Zone Settings")
+int noTradeEndHr    = input.int(15, "No Trade End Hour", group="No Trade Zone Settings")
+int noTradeEndMin   = input.int(0, "No Trade End Minute", group="No Trade Zone Settings")
+
+// Global Strategy Settings
+float gapLimit      = input.float(2.0, "Entry Gap Limit (Points)", group="Strategy Settings")
+float maxPatternH   = input.float(50.0, "Max Pattern Height", group="Strategy Settings")
+string invalidSource = input.string("Candle 1", "Invalidation Candle", options=["Candle 1", "Candle 2"], group="Strategy Settings")
+
+// Risk Management
+string dailyLossMode = input.string("No Filter", "Daily Max Loss Filter", options=["No Filter", "Daily Loss Filter"], group="Risk Management")
+float maxDailyLoss   = input.float(10000.0, "Daily Max Loss Limit", group="Risk Management")
+
+// --- CALCULATIONS ---
+var float dayStartProfit = 0.0
+if ta.change(time("D")) != 0
+    dayStartProfit := strategy.netprofit
+float currentDailyPL = (strategy.netprofit - dayStartProfit) + strategy.openprofit
+bool maxLossHit      = (dailyLossMode == "Daily Loss Filter") and (currentDailyPL <= -maxDailyLoss)
+
+int currentTimeInMins = hour * 60 + minute
+int noTradeStartTotal = noTradeStartHr * 60 + noTradeStartMin
+int noTradeEndTotal   = noTradeEndHr * 60 + noTradeEndMin
+bool isInsideNoTradeZone = useNoTradeZone and (currentTimeInMins >= noTradeStartTotal and currentTimeInMins < noTradeEndTotal)
+bool isTradeTime = not na(time(timeframe.period, "0930-1515:1234567", "Asia/Kolkata")) and not isInsideNoTradeZone and not maxLossHit
+
+float emaVal = ta.ema(close, emaLen)
+float atrVal = ta.atr(atrLen)
+
+// Pattern Logic
+float patternHigh = math.max(high[1], high[2], high[3])
+float patternLow  = math.min(low[1], low[2], low[3])
+float totalHeight = patternHigh - patternLow
+
+bool emaLongOk  = (emaFilter == "No Filter") or (patternHigh > emaVal)
+bool emaShortOk = (emaFilter == "No Filter") or (patternLow < emaVal)
+
+bool longPattern  = high[1] > high[2] and high[2] > high[3] and low[1] > low[2] and low[2] > low[3] and low[1] > high[3] and totalHeight <= maxPatternH and emaLongOk
+bool shortPattern = high[1] < high[2] and high[2] < high[3] and low[1] < low[2] and low[2] < low[3] and high[1] < low[3] and totalHeight <= maxPatternH and emaShortOk
+
+// --- STATE VARIABLES ---
+var float entryLevel = na
+var float activeSL   = na
+var float cancelLvl  = na 
+var float tRisk      = na
+var int   sType      = 0  
+var bool  rrHit      = false
+
+// --- SETUP LOGIC ---
+if strategy.position_size == 0
+    if longPattern
+        entryLevel := high[1] + 1.0
+        activeSL   := (slType == "Fixed Points") ? (entryLevel - fixedSLPts) : 
+                       ((slSource == "Candle 3") ? low[3] : (slSource == "Candle 2") ? low[2] : low[1]) - slBuffer
+        cancelLvl  := (invalidSource == "Candle 1") ? low[1] : low[2]
+        sType      := 1
+    else if shortPattern
+        entryLevel := low[1] - 1.0
+        activeSL   := (slType == "Fixed Points") ? (entryLevel + fixedSLPts) : 
+                       ((slSource == "Candle 3") ? high[3] : (slSource == "Candle 2") ? high[2] : high[1]) + slBuffer
+        cancelLvl  := (invalidSource == "Candle 1") ? high[1] : high[2]
+        sType      := -1
+
+// --- INVALIDATION ---
+if strategy.position_size == 0 and not na(entryLevel)
+    if (sType == 1 and low < cancelLvl) or (sType == -1 and high > cancelLvl)
+        entryLevel := na
+        sType      := 0
+
+// --- EXECUTION ---
+if strategy.position_size == 0 and isTradeTime and not na(entryLevel)
+    float currentRisk = math.abs(entryLevel - activeSL)
+    bool passesMinRisk = (minRiskMode == "No Filter") or (currentRisk >= minRiskValue)
+
+    if close >= (entryLevel - gapLimit) and close <= (entryLevel + gapLimit) and passesMinRisk
+        tRisk := currentRisk
+        rrHit := false
+        strategy.entry(sType == 1 ? "L" : "S", sType == 1 ? strategy.long : strategy.short, stop=entryLevel)
+        entryLevel := na 
+
+// --- TRAILING LOGIC ---
+if strategy.position_size != 0
+    bool isL = strategy.position_size > 0
+    float avgE = strategy.position_avg_price
+    float currentATRStop = isL ? close - (atrVal * atrMult) : close + (atrVal * atrMult)
+    
+    if exitLogic == "Fixed Point + ATR"
+        if X_TriggerRR > 0
+            float triggerP = isL ? avgE + (tRisk * X_TriggerRR) : avgE - (tRisk * X_TriggerRR)
+            if (isL ? high >= triggerP : low <= triggerP) or rrHit
+                rrHit := true
+                float stageSL = isL ? avgE + (tRisk * Y_TargetRR) : avgE - (tRisk * Y_TargetRR)
+                activeSL := isL ? math.max(activeSL, stageSL) : math.min(activeSL, stageSL)
+        
+        activeSL := isL ? math.max(activeSL, currentATRStop) : math.min(activeSL, currentATRStop)
+
+    else // Pure ATR
+        activeSL := isL ? math.max(activeSL, currentATRStop) : math.min(activeSL, currentATRStop)
+
+// --- EXIT EXECUTION ---
+if strategy.position_size != 0
+    if maxLossHit
+        strategy.close_all(comment="Daily Max Loss")
+    else
+        strategy.exit("x", stop=activeSL, comment="Trail/SL")
+
+if not na(time(timeframe.period, "1525-1535", "Asia/Kolkata"))
+    strategy.close_all(comment="EOD")
+
+// Visuals
+plot(strategy.position_size != 0 ? activeSL : na, color=color.orange, style=plot.style_linebr, title="Live SL")
+plot(emaFilter == "EMA Filter" ? emaVal : na, color=color.blue, title="EMA")

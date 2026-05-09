@@ -1,0 +1,23 @@
+# Cron Job Configuration for Algo Trading System
+# ================================================
+# Timezone: Asia/Kolkata (IST)
+#
+# To install: crontab -e  and paste the lines below
+# To verify:  crontab -l
+
+# Start trading system at 9:10 AM IST (Mon-Fri)
+# 5 minutes before market open for initialization
+10 9 * * 1-5 cd /home/ubuntu/FyersAlgoTrading && /home/ubuntu/FyersAlgoTrading/.venv/bin/python main.py >> /home/ubuntu/FyersAlgoTrading/logs/cron_output.log 2>&1
+
+# Safety kill at 3:35 PM IST (Mon-Fri)
+# System should self-exit at 15:30, this is a safety net
+35 15 * * 1-5 pkill -f "python main.py" || true
+
+# Clean logs older than 30 days (Sunday midnight)
+0 0 * * 0 find /home/ubuntu/FyersAlgoTrading/logs -name "*.log" -mtime +30 -delete
+
+# Clean dense internal Python logs every day at 2:00 AM
+0 2 * * * rm -f /home/ubuntu/FyersAlgoTrading/logs/*.log || true
+
+# Truncate permanent systemd/cron logs to 0 bytes every day at 2:00 AM
+0 2 * * * truncate -s 0 /home/ubuntu/FyersAlgoTrading/logs/systemd_stdout.log /home/ubuntu/FyersAlgoTrading/logs/systemd_stderr.log /home/ubuntu/FyersAlgoTrading/logs/cron_output.log || true
